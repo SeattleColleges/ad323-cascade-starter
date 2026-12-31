@@ -36,6 +36,13 @@ Run each engine once on the same data. Spark numbers come from the last cell of
 | Q3: avg minutes by hour and bike type | ___ | ___ | ___ |
 | Write station_daily (partitioned) | ___ | ___ | ___ |
 
+| Peak memory | Spark | DuckDB |
+|---|---:|---:|
+| MB | ___ | ___ |
+
+Spark memory: the highest number `docker stats` shows while the notebook runs.
+DuckDB memory: printed at the end of `week07_duckdb.py`.
+
 Do the answers match? Q2's top station is ___ with ___ trips in both engines: yes / no.
 
 ## 4. Explain it (3–5 sentences each)

@@ -30,6 +30,11 @@ uv run pytest            # Week 1 passes; later weeks show as "skipped"
 uv run python -m cascade.doctor     # checks this computer; paste the output into docs/WEEK_01.md
 ```
 
+A `WARN` for Docker in the machine check is fine until Week 7. If your first
+commit stops with "Please tell me who you are", set your Git name and email with
+`git config --global user.name` and `git config --global user.email`. Run every
+command from the repo's main folder, or the sample files won't be found.
+
 Everything graded runs on the frozen sample in `data/sample/` (50,000 trips
 for each of 2026-09 and 2026-10), so no test needs the internet.
 
@@ -81,10 +86,40 @@ uv run python -m cascade.clean  --batch 2026-09 2026-10                        #
 uv run python -m cascade.gold                                                  # Week 4
 uv run python -m cascade.transform                                             # Week 5 (dbt build + export)
 uv run python -m cascade.pipeline backfill --batch 2026-09 2026-10             # Week 6
-uv run python -m cascade.transform --freshness                                 # Week 10
+uv run python -m cascade.riders                                                # Week 9 (fake riders; then transform)
+uv run python -m cascade.transform --freshness                                 # Week 10 (finish the TODO first)
 uv run streamlit run dashboard/app.py                                          # Week 11
 uv run python -m cascade.demo          # once everything works: the whole pipeline + dashboard
 ```
+
+**Week 5, one model at a time:** `cascade.transform` stops with a TODO message
+until every Week 5 model is written. To build and test just the model you're on:
+
+```bash
+uv run dbt build -s stg_trips --project-dir dbt_project --profiles-dir dbt_project
+```
+
+**Week 5 docs and lineage graph** (after a full build):
+
+```bash
+uv run dbt docs generate --project-dir dbt_project --profiles-dir dbt_project
+uv run dbt docs serve --project-dir dbt_project --profiles-dir dbt_project      # Ctrl+C to stop
+```
+
+**Week 5 incremental proof:** use a separate data folder, so your normal data
+isn't touched. Load September, build, then load October and build again:
+
+```bash
+uv run python -m cascade.ingest --batch 2026-09 --source data/sample --data-root data/runs/incremental
+uv run python -m cascade.clean --batch 2026-09 --data-root data/runs/incremental
+uv run python -m cascade.transform --data-root data/runs/incremental
+# note September's loaded_at in gold.fct_trips (data/runs/incremental/warehouse.duckdb), then:
+uv run python -m cascade.ingest --batch 2026-10 --source data/sample --data-root data/runs/incremental
+uv run python -m cascade.clean --batch 2026-10 --data-root data/runs/incremental
+uv run python -m cascade.transform --data-root data/runs/incremental
+```
+
+September's `loaded_at` should not change; only October's rows are new.
 
 **Week 6 practice failure:** `CASCADE_FAIL_CLEAN=1` (or `CASCADE_FAIL_DBT=1`)
 makes that task fail on purpose, so you can watch a failed run in the Prefect
@@ -93,6 +128,17 @@ rerun the batch.
 
 **Week 9 salt:** copy `.env.example` to `.env` and follow the instructions in
 it. `.env` is gitignored; never commit it.
+
+**Week 9 riders:** `uv run python -m cascade.riders` writes the fake rider
+accounts to `data/restricted/riders.csv`. Write `stg_riders.sql` first, then
+`dim_rider.sql`, and run `cascade.transform`.
+
+**Week 9 GitHub protection:** in your repo, open **Settings → Advanced Security**
+and turn on **Secret Protection** and **Push protection** if they aren't on already.
+
+**Week 10 freshness:** finish the `TODO(week10)` in
+`dbt_project/models/staging/_sources.yml` first; until then the freshness
+command stops with a TODO message.
 
 **Week 10 incident:** the broken data for the exercise is released at the
 start of Week 10, with its own instructions.
@@ -139,14 +185,30 @@ docker compose -f docker/spark.yml up          # open http://127.0.0.1:8888, run
 docker compose -f docker/spark.yml down
 ```
 
+To compare memory, run `docker stats` in a second terminal while the notebook
+runs and note the highest number you see. `week07_duckdb.py` prints its own peak.
+
 **Week 8 commands:**
 
 ```bash
 docker compose -f docker/redpanda.yml up -d
 uv run python -m cascade.stream.producer --speedup 40     # replays 2 hours of the live feed
 uv run python -m cascade.stream.consumer --exit-when-idle
-docker compose -f docker/redpanda.yml down -v
+docker compose -f docker/redpanda.yml down -v             # when you're completely done
 ```
+
+**Week 8 crash demo** (before `down -v`): crash on purpose after 3 windows, then
+restart. The separate folder and group leave your normal run alone:
+
+```bash
+uv run python -m cascade.stream.consumer --data-root data/runs/crash --group crash-demo --crash-after-windows 3
+uv run python -m cascade.stream.consumer --data-root data/runs/crash --group crash-demo --exit-when-idle
+diff -r data/stream/station_availability data/runs/crash/stream/station_availability && echo identical
+```
+
+Then write `stg_gbfs_stations.sql` and `fct_station_availability.sql`, and run
+`cascade.transform`. That last step also needs your Week 5 dbt
+project and silver data (or `checkpoint-05` and `checkpoint-03`).
 
 ## Codespaces (fallback)
 

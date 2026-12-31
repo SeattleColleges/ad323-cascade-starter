@@ -16,6 +16,7 @@ memory so the comparison is closer to the Spark container's limit.
 
 import argparse
 import shutil
+import sys
 import time
 from pathlib import Path
 
@@ -76,6 +77,13 @@ def write_station_daily(con: duckdb.DuckDBPyConnection, out_dir: Path) -> int:
     return con.execute(f"SELECT count(*) FROM read_parquet('{out_dir}/*/*.parquet')").fetchone()[0]
 
 
+def peak_memory_mb() -> float:
+    """The most memory this process has used so far, in MB (macOS reports bytes, Linux KB)."""
+    import resource          # not available on native Windows (use WSL2, like the Docker labs)
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return peak / (1024 * 1024 if sys.platform == "darwin" else 1024)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="DuckDB side of the Week 7 comparison.")
     parser.add_argument("--data-root", type=Path, default=Path("data/runs/full-year"))
@@ -103,6 +111,8 @@ def main() -> None:
     print("\nTimings (seconds):")
     for name, seconds in timings.items():
         print(f"  {name:36s} {seconds:7.2f}")
+    if sys.platform != "win32":
+        print(f"\nPeak memory: {peak_memory_mb():,.0f} MB")
 
 
 if __name__ == "__main__":
